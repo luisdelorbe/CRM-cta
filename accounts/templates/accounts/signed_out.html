@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Signed out · Internal CRM{% endblock %}
+{% block content %}
+<h1>You’re signed out</h1>
+<p><a class="button" href="{% url 'accounts:login' %}">Sign in to the admin site again</a></p>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}No access · Internal CRM{% endblock %}
+{% block content %}
+<h1>You don’t have access</h1>
+<p>{{ reason|default:"Your work account signed in, but no CRM role is assigned to it. Ask IT to add you to the right CRM group." }}</p>
+{% endblock %}

@@ -1,0 +1,17 @@
+{# Only used by the admin sign-in pages. The CRM's screens are in the separate frontend app. #}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Internal CRM{% endblock %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #F7F6F2; color: #14213D; }
+    main { max-width: 640px; margin: 64px auto; padding: 0 24px; }
+    .button { display: inline-block; background: #14213D; color: #F7F6F2; padding: 10px 18px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>
