@@ -21,6 +21,7 @@ same database: one application split into modules, not microservices.
 - API docs (OpenAPI / Swagger UI) at `/api/docs/`, schema at `/api/schema/`
 - Django admin at `/admin/` for IT: deactivate people, manage teams, read the audit log
 - 69 automated tests; Microsoft is faked, so they run offline
+- Docker image and a compose setup with PostgreSQL (`Dockerfile`, `compose.yaml`)
 
 ## How sign-in works
 
@@ -88,6 +89,39 @@ python manage.py runserver
 - http://localhost:8000/api/docs/: API documentation (open without sign-in while `DJANGO_DEBUG=true`)
 - http://localhost:8000/admin/: Django admin (Microsoft sign-in, Admin role only)
 - http://localhost:8000/api/health/: health check
+
+## 2b. Or run it with Docker
+
+Needs Docker Desktop (Windows/macOS) or Docker Engine with Compose. This starts PostgreSQL,
+applies the migrations, then starts the API with gunicorn, as in production:
+
+```bash
+cp .env.example .env              # fill in the values from step 1
+docker compose up --build         # http://localhost:8000/api/docs/
+```
+
+- Data lives in Docker volumes (`db-data` for PostgreSQL, `media` for uploaded documents), so it
+  survives `docker compose down`. `docker compose down -v` deletes it.
+- `DATABASE_URL` in `.env` is ignored here: compose points the API at its own PostgreSQL.
+- Keep `DJANGO_DEBUG=true` locally. With `false`, every plain-HTTP request is redirected to HTTPS.
+- Run the tests on PostgreSQL: `docker compose run --rm api python manage.py test --settings=crm.test_settings`
+- A Django command: `docker compose run --rm api python manage.py <command>`
+- If `pip` fails during the build with `CERTIFICATE_VERIFY_FAILED`, your network inspects HTTPS.
+  Ask IT for the company's CA certificate and build with
+  `docker build -t crm-api --secret id=ca_bundle,src=company-ca.pem .`
+
+**In production**, run the same image (`docker build -t crm-api .`):
+
+1. `docker run --env-file prod.env crm-api python manage.py migrate --noinput`. This is a separate
+   release step, before starting the new version; it's never run automatically at startup.
+2. Then start the API container(s) with the same environment, which must include `DATABASE_URL`
+   (PostgreSQL): without it the container reports itself unhealthy. They listen on port 8000 and
+   need HTTPS in front (a load balancer or reverse proxy) with `DJANGO_BEHIND_PROXY=true`.
+
+The image runs as an unprivileged user, has a built-in health check (`/api/health/`), and serves
+the admin's static files itself. Mount a volume on `/app/media`, or use `FILE_STORAGE=azure`
+(build with `--build-arg WITH_AZURE_STORAGE=true`). Tune with `GUNICORN_WORKERS` (default 3) and
+`GUNICORN_TIMEOUT` (default 120 s).
 
 ## 3. Run the tests
 
@@ -198,7 +232,7 @@ Add it in Entra (App roles) and in `CRM_ROLES` in `crm/settings.py` (and in
 - Files: `FILE_STORAGE=azure` (install `django-storages[azure]`), or back up `MEDIA_ROOT`.
   Never let the web server serve `MEDIA_ROOT` directly.
 - Store `ENTRA_CLIENT_SECRET` in a secrets vault, and put a calendar reminder before it expires
-- `python manage.py collectstatic`, then run with
-  `gunicorn crm.wsgi --workers 3 --bind 0.0.0.0:8000`
+- Use the Docker image (section 2b), or without Docker: `python manage.py collectstatic`, then
+  `gunicorn crm.wsgi --config docker/gunicorn.conf.py`
 - Run `python manage.py check --deploy`; turn on HSTS (`DJANGO_HSTS_SECONDS`) once HTTPS is final
 - Backups of the database (and the audit log in it) from day one

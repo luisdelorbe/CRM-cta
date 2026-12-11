@@ -1,0 +1,61 @@
+# Local environment: PostgreSQL + the API, close to how it runs in production.
+#
+#   cp .env.example .env        # fill in the Entra values
+#   docker compose up --build   # http://localhost:8000/api/docs/
+#
+# Run the tests against PostgreSQL:
+#   docker compose run --rm api python manage.py test --settings=crm.test_settings
+
+name: crm
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: crm
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-crm-local-only}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d crm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Applies database migrations, then exits. The API waits for it to finish.
+  migrate:
+    build: .
+    image: crm-api
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    env_file:
+      - path: .env
+        required: false
+    environment: &app-environment
+      DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD:-crm-local-only}@db:5432/crm
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      MEDIA_ROOT: /app/media
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    image: crm-api
+    env_file:
+      - path: .env
+        required: false
+    environment: *app-environment
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - media:/app/media
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  media:

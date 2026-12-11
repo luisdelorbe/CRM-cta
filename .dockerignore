@@ -1,0 +1,18 @@
+# Keep secrets, local data and tooling out of the image.
+.git
+.github
+.env
+.env.*
+!.env.example
+.venv
+venv
+__pycache__
+*.pyc
+*.sqlite3
+media
+staticfiles
+.coverage
+htmlcov
+compose*.yaml
+Dockerfile
+.dockerignore
