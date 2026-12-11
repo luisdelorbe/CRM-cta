@@ -123,6 +123,18 @@ class RoleAndAccountTests(ApiTestCase):
         self.assertFalse(user.is_superuser or user.is_staff)
         self.assertFalse(user.groups.exists())
 
+    def test_first_calls_racing_each_other_dont_fail(self):
+        """Two first calls arrive together: both see no user, and the second one to save collides."""
+        from accounts import sync
+
+        user, token = self.person()
+        missed_once = mock.Mock(side_effect=[None, user])  # the first lookup misses, as in the race
+        with mock.patch.object(sync, "_find_user", missed_once):
+            response = self.client.get("/api/v1/me/", HTTP_AUTHORIZATION=f"Bearer {token}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(missed_once.call_count, 2)
+        self.assertEqual(User.objects.count(), 1)
+
     def test_deactivated_user_is_blocked_on_the_next_call(self):
         user, token = self.person()
         user.is_active = False

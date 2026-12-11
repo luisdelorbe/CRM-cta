@@ -10,7 +10,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from audit.models import AuditLog
 
@@ -59,9 +59,8 @@ def user_from_claims(claims: dict, *, via: str, request=None):
     Raises PermissionDenied if the person has no CRM role or their CRM account is disabled.
     Only writes to the database when something actually changed.
     """
-    User = get_user_model()
     roles = crm_roles_from_claims(claims)
-    user = User.objects.filter(entra_oid=claims["oid"]).first()
+    user = _find_user(claims["oid"])
 
     # Refusals are handled outside the transaction below, so that raising doesn't roll back
     # the clean-up and the audit entry they write.
@@ -88,9 +87,25 @@ def user_from_claims(claims: dict, *, via: str, request=None):
         "is_staff": is_admin,  # the Entra Admin role is what opens the Django admin
         "is_superuser": is_admin,
     }
+    try:
+        return _save_user(user, claims, values, roles)
+    except IntegrityError:
+        # A parallel request for the same person got there first (a frontend often fires
+        # several calls right after sign-in): use the user it created.
+        user = _find_user(claims["oid"])
+        if user is None:
+            raise
+        return _save_user(user, claims, values, roles)
+
+
+def _find_user(oid):
+    return get_user_model().objects.filter(entra_oid=oid).first()
+
+
+def _save_user(user, claims, values, roles):
     with transaction.atomic():
         if user is None:
-            user = User(entra_oid=claims["oid"], username=str(claims["oid"]), **values)
+            user = get_user_model()(entra_oid=claims["oid"], username=str(claims["oid"]), **values)
             user.set_unusable_password()
             user.save()
         else:
